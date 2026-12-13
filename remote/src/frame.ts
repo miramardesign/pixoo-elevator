@@ -21,6 +21,10 @@ const COLORS = {
   boxText: [255, 176, 0] as RGB,
   bigCode: [255, 40, 40] as RGB,
   arrow: [30, 220, 90] as RGB,
+  doorFrame: [90, 90, 90] as RGB,
+  door: [140, 150, 170] as RGB, // brushed steel
+  doorEdge: [70, 75, 90] as RGB,
+  cabin: [110, 80, 20] as RGB, // the lit inside of the car
 };
 
 // The floor column: one 5-pixel row per floor, top floor at the top.
@@ -87,6 +91,28 @@ export const renderFrame = (view: ElevatorView) => {
   const code = FLOORS[here].code;
   const codeX = Math.round(RIGHT_CENTER - textWidth(LARGE, code, 2) / 2);
   text(LARGE, code, codeX, 28, COLORS.bigCode, 2);
+
+  // At a floor, the doors slide open and closed where the arrow goes.
+  if (view.phase === "doors") {
+    const DOOR = { left: 29, right: 52, top: 45, bottom: 62 };
+    for (let x = DOOR.left; x <= DOOR.right; x++) set(x, DOOR.top, COLORS.doorFrame);
+    for (let y = DOOR.top; y <= DOOR.bottom; y++) {
+      set(DOOR.left, y, COLORS.doorFrame);
+      set(DOOR.right, y, COLORS.doorFrame);
+    }
+    const inLeft = DOOR.left + 1;
+    const inRight = DOOR.right - 1;
+    const half = (inRight - inLeft + 1) / 2;
+    const panel = Math.round(half * (1 - view.doorOpen));
+    for (let y = DOOR.top + 1; y <= DOOR.bottom; y++) {
+      for (let x = inLeft; x <= inRight; x++) {
+        const inLeftPanel = x < inLeft + panel;
+        const inRightPanel = x > inRight - panel;
+        const edge = x === inLeft + panel - 1 || x === inRight - panel + 1;
+        set(x, y, inLeftPanel || inRightPanel ? (edge ? COLORS.doorEdge : COLORS.door) : COLORS.cabin);
+      }
+    }
+  }
 
   // Up or down arrow while moving.
   if (view.direction !== 0) {

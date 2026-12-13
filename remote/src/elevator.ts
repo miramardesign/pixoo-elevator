@@ -4,6 +4,8 @@
 
 export const SECONDS_PER_FLOOR = 1.5;
 export const DOOR_SECONDS = 3;
+// Of the time at a floor, this long is spent opening and this long closing.
+export const DOOR_SLIDE_SECONDS = 0.7;
 
 export type Phase = "idle" | "moving" | "doors";
 
@@ -12,6 +14,7 @@ export type ElevatorView = {
   direction: -1 | 0 | 1; // 0 unless moving
   phase: Phase;
   requests: number[]; // lit buttons, as floor indexes
+  doorOpen: number; // 0 closed to 1 fully open
 };
 
 export class Elevator {
@@ -69,7 +72,14 @@ export class Elevator {
       direction: this.phase === "moving" ? this.direction : 0,
       phase: this.phase,
       requests: [...this.requests].sort((a, b) => a - b),
+      doorOpen: this.phase === "doors" ? this.doorOpenAmount() : 0,
     };
+  }
+
+  // Opens, stays open, then closes, over the time spent at a floor.
+  private doorOpenAmount() {
+    const elapsed = DOOR_SECONDS - this.doorTimer;
+    return Math.max(0, Math.min(1, elapsed / DOOR_SLIDE_SECONDS, this.doorTimer / DOOR_SLIDE_SECONDS));
   }
 
   // Sets off toward the next call. Returns false if it isn't moving.

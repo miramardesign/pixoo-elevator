@@ -28,7 +28,8 @@ under the Pixoo. It's built from the cardboard mockup in `mock-ui/`:
   elevator gets there, and the phone plays a ding-dong when it arrives.
 - **On the Pixoo:** the floor column with the car sliding up and down it, the
   floor spelled out in a box at the top right ("7 PISO", "PLANTA BAJA"...), the
-  floor code in big red letters, and an up/down arrow while it moves.
+  floor code in big red letters, an up/down arrow while it moves, and doors
+  that slide open and closed when it arrives.
   `mock-ui/pixoo-screen-preview.png` shows some sample screens.
 
 Floors, bottom to top: PB (planta baja), EP (entrepiso), 1P to 9P, AZ (azotea).
