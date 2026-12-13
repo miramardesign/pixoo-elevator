@@ -13,8 +13,9 @@ and built from the cardboard mockup in `mock-ui/`.
 - **On the Pixoo:** the floor column with the car sliding up and down it, the
   floor spelled out in a box at the top right ("7 PISO", "PLANTA BAJA"...), the
   floor code in big red letters, an up/down arrow while it moves, and doors
-  that slide open and closed when it arrives.
-  `mock-ui/pixoo-screen-preview.png` shows some sample screens.
+  that slide open and closed when it arrives. After 20 minutes with no button
+  presses, it goes back to its normal clock; the next press brings the
+  elevator back. `mock-ui/pixoo-screen-preview.png` shows some sample screens.
 
 The app opens on a choice of **ES** or **EN** (Spanish starts by itself after 6
 seconds), and runs the elevator in that language on both the phone and the Pixoo.
@@ -82,3 +83,20 @@ the Android SDK and Java. The phone needs Android 6 or newer.
 
 After changing the React code, run `npm run android` again (or
 `npm run build && npx cap sync android`) and press Run.
+
+## Make it the phone's home screen
+
+On the phone mounted under the Pixoo, you can make the elevator the home
+screen, so the phone starts in it after booting and the Home button comes
+back to it.
+
+- **To turn it on:** hold **Change home app** at the bottom of the elevator
+  screen for 2 seconds (or go to *Settings → Apps → Default apps → Home app*),
+  and pick **Elevator Remote**.
+- **To get out:** hold **Exit to phone** for 2 seconds. That opens the phone's
+  normal home screen. Pressing Home goes back to the elevator.
+- **To turn it off:** hold **Change home app** and pick the phone's normal home
+  screen (for example *One UI Home* on Samsung).
+
+Both buttons must be held, so a quick tap doesn't leave the elevator. The
+native side is `android/app/src/main/java/com/pixooelevator/remote/HomeScreenPlugin.java`.

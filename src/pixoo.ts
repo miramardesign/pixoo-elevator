@@ -54,19 +54,34 @@ let lookup: Promise<string | null> | null = null;
 // Asks Divoom's lookup service where the Pixoo is, and remembers the answer.
 // If the lookup fails (no internet, Divoom down), keeps the remembered
 // address. Resolves to the address to use, or null if there's none at all.
+// Divoom's lookup now and then answers with an empty list even when the
+// Pixoo is there, so it's asked a few times before giving up.
+const LOOKUP_TRIES = 3;
+const LOOKUP_RETRY_MS = 2000;
+
 export const findPixoo = () => {
   lookup ??= (async () => {
     lastLookup = Date.now();
     try {
-      const found = pickPixooIp((await post("lookup", {})).data);
-      if (found) savePixooIp(found);
-      console.log(`Pixoo: ${found ? `Divoom's lookup found it at ${found}` : `not found by Divoom's lookup, using ${pixooIp}`}`);
-    } catch (error) {
-      console.warn(`Pixoo: Divoom's lookup failed (${error}), using ${pixooIp}`);
+      for (let attempt = 1; attempt <= LOOKUP_TRIES; attempt++) {
+        try {
+          const found = pickPixooIp((await post("lookup", {})).data);
+          if (found) {
+            savePixooIp(found);
+            console.log(`Pixoo: Divoom's lookup found it at ${found}`);
+            return pixooIp;
+          }
+          console.warn(`Pixoo: Divoom's lookup found nothing (try ${attempt} of ${LOOKUP_TRIES})`);
+        } catch (error) {
+          console.warn(`Pixoo: Divoom's lookup failed (try ${attempt} of ${LOOKUP_TRIES}): ${error}`);
+        }
+        if (attempt < LOOKUP_TRIES) await new Promise((r) => setTimeout(r, LOOKUP_RETRY_MS));
+      }
+      console.warn(`Pixoo: giving up on the lookup for now, using ${pixooIp}`);
+      return pixooIp;
     } finally {
       lookup = null;
     }
-    return pixooIp;
   })();
   return lookup;
 };
@@ -135,6 +150,13 @@ export class PixooScreen {
   show(pixels: Uint8Array) {
     this.waiting = pixels;
     if (!this.busy) void this.drain();
+  }
+
+  // Sends the picture again even if it hasn't changed, starting the picture
+  // count over (used after the Pixoo has been showing something else).
+  redraw(pixels: Uint8Array) {
+    this.picId = 0;
+    this.show(pixels);
   }
 
   private async drain() {

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Elevator, type ElevatorView } from "./elevator";
+import { CAN_EXIT, HomeScreen } from "./homeScreen";
 import { BUTTON_ROWS, FLOORS, GROUND_FLOOR, type Lang } from "./floors";
 import { SIZE, renderFrame } from "./frame";
-import { PixooScreen, getPixooIp, savePixooIp, showClock, startupLookup, testPixooAt } from "./pixoo";
+import { PixooScreen, findPixoo, getPixooIp, savePixooIp, showClock, startupLookup, testPixooAt } from "./pixoo";
 import { ding, footsteps, startMotor, stopMotor, unlockAudio } from "./sound";
 
 const TICK_MS = 50;
@@ -13,6 +14,13 @@ const IGNORE_TAPS_MS = 500;
 // If nobody picks a language, the elevator starts in this one after a while.
 const DEFAULT_LANG: Lang = "es";
 const DEFAULT_AFTER_MS = 6000;
+// With no button presses for this long (and the elevator standing still),
+// the Pixoo goes back to its clock. The next press brings the elevator back.
+const IDLE_TO_CLOCK_MS = 20 * 60 * 1000;
+// The exit buttons have to be held this long, so a quick tap doesn't leave.
+const HOLD_TO_EXIT_MS = 2000;
+// While asking for the Pixoo's address, keep trying Divoom's lookup this often.
+const SETUP_RETRY_MS = 10_000;
 
 // On the phone the Pixoo is the screen. In a desktop browser, show a copy
 // of its picture too, to try things without looking up at the Pixoo.
@@ -37,6 +45,7 @@ export default function App() {
           setChanging(false);
         }}
         onCancel={changing && getPixooIp() ? () => setChanging(false) : undefined}
+        keepLooking={pixoo === "ask"}
       />
     );
   }
@@ -49,10 +58,36 @@ export default function App() {
 
 // Asks for the Pixoo's address, with directions for finding it, and checks
 // there's a Pixoo answering there before saving it.
-function PixooSetup({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
+function PixooSetup({
+  onDone,
+  onCancel,
+  keepLooking,
+}: {
+  onDone: () => void;
+  onCancel?: () => void;
+  keepLooking: boolean;
+}) {
   const [ip, setIp] = useState(getPixooIp() ?? "");
   const [status, setStatus] = useState<"idle" | "testing" | string>("idle");
   const failed = !["idle", "testing"].includes(status);
+
+  // Divoom's lookup may just have hiccuped: keep trying it in the background,
+  // and carry on by ourselves if it finds the Pixoo.
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    if (!keepLooking) return;
+    let stopped = false;
+    const timer = setInterval(() => {
+      void findPixoo().then((found) => {
+        if (found && !stopped) done.current();
+      });
+    }, SETUP_RETRY_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [keepLooking]);
 
   const save = async (skipTest = false) => {
     const address = ip.trim();
@@ -123,6 +158,49 @@ function PixooSetup({ onDone, onCancel }: { onDone: () => void; onCancel?: () =>
   );
 }
 
+// A button that only acts once it's been held down for a while. A bar fills
+// up while it's held; letting go early cancels it.
+function HoldButton({ label, onHeld }: { label: string; onHeld: () => void }) {
+  const [holding, setHolding] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(null);
+  const start = () => {
+    setHolding(true);
+    timer.current = setTimeout(() => {
+      setHolding(false);
+      onHeld();
+    }, HOLD_TO_EXIT_MS);
+  };
+  const stop = () => {
+    setHolding(false);
+    if (timer.current) clearTimeout(timer.current);
+  };
+  return (
+    <button
+      className={`hold${holding ? " holding" : ""}`}
+      onPointerDown={start}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <span className="fill" style={{ transitionDuration: holding ? `${HOLD_TO_EXIT_MS}ms` : "0ms" }} />
+      {label}
+    </button>
+  );
+}
+
+// The way out of the elevator when it's the phone's home screen.
+function ExitBar() {
+  if (!CAN_EXIT) return null;
+  return (
+    <footer className="exit-bar">
+      <span>Hold to:</span>
+      <HoldButton label="Exit to phone" onHeld={() => void HomeScreen.exitToPhone()} />
+      <HoldButton label="Change home app" onHeld={() => void HomeScreen.openHomeSettings()} />
+    </footer>
+  );
+}
+
 function LanguagePicker({
   onPick,
   onChangePixoo,
@@ -183,6 +261,7 @@ function LanguagePicker({
       <button className="pixoo-address" onClick={onChangePixoo}>
         Pixoo: {getPixooIp() ?? "looking…"} · change
       </button>
+      <ExitBar />
     </main>
   );
 }
@@ -203,6 +282,24 @@ function ElevatorPanel({ lang }: { lang: Lang }) {
   screen.current ??= new PixooScreen(setPixooError);
   const preview = useRef<HTMLCanvasElement>(null);
   const shownAt = useRef(performance.now());
+  const lastPress = useRef(performance.now());
+  const showingClock = useRef(false);
+  const latestFrame = useRef<Uint8Array>(null);
+  const latestView = useRef(view);
+  latestView.current = view;
+
+  // Back to the clock when nobody has played for a while.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const { phase, requests } = latestView.current;
+      const idle = phase === "idle" && requests.length === 0;
+      if (showingClock.current || !idle) return;
+      if (performance.now() - lastPress.current < IDLE_TO_CLOCK_MS) return;
+      showingClock.current = true;
+      showClock().catch((error) => setPixooError(String(error)));
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Run the elevator.
   useEffect(() => {
@@ -226,7 +323,9 @@ function ElevatorPanel({ lang }: { lang: Lang }) {
   // Redraw the Pixoo whenever its picture changes.
   const frame = renderFrame(view, floors);
   const frameKey = frame.join(",");
+  latestFrame.current = frame;
   useEffect(() => {
+    if (showingClock.current) return;
     screen.current!.show(frame);
     const canvas = preview.current?.getContext("2d");
     if (canvas) {
@@ -243,6 +342,12 @@ function ElevatorPanel({ lang }: { lang: Lang }) {
   const press = (floor: number) => {
     if (performance.now() - shownAt.current < IGNORE_TAPS_MS) return;
     unlockAudio();
+    lastPress.current = performance.now();
+    if (showingClock.current) {
+      // Waking up from the clock: put the elevator back on the Pixoo.
+      showingClock.current = false;
+      screen.current!.redraw(latestFrame.current!);
+    }
     elevator.current!.press(floor);
     setView(elevator.current!.view());
   };
@@ -268,6 +373,7 @@ function ElevatorPanel({ lang }: { lang: Lang }) {
       </div>
 
       {pixooError && <p className="error">{pixooError}</p>}
+      <ExitBar />
     </main>
   );
 }

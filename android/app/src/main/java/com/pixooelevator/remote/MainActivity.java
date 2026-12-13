@@ -10,6 +10,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(HomeScreenPlugin.class);
         super.onCreate(savedInstanceState);
         // The phone is mounted under the Pixoo as the elevator's buttons,
         // so keep the screen on for as long as the app is open.
