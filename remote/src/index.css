@@ -1,0 +1,67 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color-scheme: dark;
+  background: #111;
+  color: #eee;
+}
+
+body {
+  margin: 0;
+  /* Keep clear of the phone's status bar and notch. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+main {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+}
+
+.preview {
+  width: 256px;
+  height: 256px;
+  image-rendering: pixelated;
+  border: 1px solid #333;
+}
+
+/* The red button panel: 3 columns, 5 rows, like the cardboard. */
+.panel {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+  width: min(100%, 22rem);
+}
+
+.panel button {
+  aspect-ratio: 4 / 3;
+  font: inherit;
+  font-size: 2rem;
+  font-weight: 700;
+  border-radius: 10px;
+  border: 3px solid #e8414f;
+  background: #1a1a1a;
+  color: #e8414f;
+  touch-action: manipulation;
+}
+
+/* Called floors light up until the elevator gets there. */
+.panel button.lit {
+  background: #e8414f;
+  color: #fff;
+  box-shadow: 0 0 1.2rem #e8414f;
+}
+
+.error {
+  color: tomato;
+  text-align: center;
+  max-width: 22rem;
+}
