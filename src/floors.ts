@@ -14,10 +14,14 @@ export const FLOORS: Record<Lang, Floor[]> = {
     ...numbered((n) => [`${n} PISO`], (n) => `${n}P`),
     { code: "AZ", lines: ["AZOTEA"] }, // azotea: rooftop
   ],
+  // American numbering: the ground floor is floor 1, so each floor above it
+  // is one more than in Spanish (1P is floor 2, 9P is floor 10). The
+  // mezzanine isn't counted, as in American buildings.
   en: [
-    { code: "G", lines: ["GROUND", "FLOOR"] },
+    { code: "1", lines: ["FLOOR 1"] },
     { code: "M", lines: ["MEZZA", "NINE"] },
-    ...numbered((n) => [`FLOOR ${n}`], (n) => `${n}`),
+    // "FLOOR 10" is a pixel too wide for the box, so it goes on two lines.
+    ...numbered((n) => (n + 1 < 10 ? [`FLOOR ${n + 1}`] : ["FLOOR", `${n + 1}`]), (n) => `${n + 1}`),
     { code: "R", lines: ["ROOF"] },
   ],
 };

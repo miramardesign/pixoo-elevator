@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Android build output
+android/app/build
+android/.gradle
+
+# Vite cache, if it ends up outside node_modules
+.vite

@@ -1,60 +1,63 @@
 # Pixoo Elevator
 
-A React + Vite app that sends commands to a Divoom Pixoo 64 over your Wi-Fi, whick mocks an elevator for a 5 yr old. :)
-
-## Run it
-
-1. Set the Pixoo's IP in `vite.config.ts` (`PIXOO_IP`). You can find it in the Divoom app.
-2. `npm install`
-3. `npm run dev`, then open the address it prints. Your phone works too, if it's on the same Wi-Fi.
-
-## How it talks to the Pixoo
-
-The Pixoo accepts JSON commands at `http://<PIXOO_IP>/post`. Browsers won't post
-straight to it, so the page posts to `/api/post` and the Vite dev server forwards
-that to the Pixoo. This means the app only works while `npm run dev` is running.
-
-All commands go through `sendToPixoo` in `src/pixoo.ts`, which turns failures
-into readable messages that include the IP it tried.
-
-Command reference: https://doc.divoom-gz.com/web/#/12?page_id=219
-
-## The phone elevator (`remote/`)
-
-`remote/` is the elevator itself, as an Android app for an old phone mounted
-under the Pixoo. It's built from the cardboard mockup in `mock-ui/`:
+A mock elevator for a 5 yr old. :) An old Android phone mounted under a Divoom
+Pixoo 64 is the button panel, and the Pixoo is the elevator's display. It's a
+React + Vite app, wrapped as an Android app with [Capacitor](https://capacitorjs.com),
+and built from the cardboard mockup in `mock-ui/`.
 
 - **On the phone:** the red floor buttons. The app is fullscreen and the screen
-  stays on while it is
-  open. A pressed floor lights up until the
-  elevator gets there. The phone hums softly while the car moves and plays a
-  ding-dong when it arrives (sounds are in `remote/src/sound.ts`).
+  stays on while it is open. A pressed floor lights up until the elevator gets
+  there. The phone hums softly while the car moves, plays a ding-dong when it
+  arrives, then footsteps echo as someone steps out (sounds are in
+  `src/sound.ts`).
 - **On the Pixoo:** the floor column with the car sliding up and down it, the
   floor spelled out in a box at the top right ("7 PISO", "PLANTA BAJA"...), the
   floor code in big red letters, an up/down arrow while it moves, and doors
   that slide open and closed when it arrives.
   `mock-ui/pixoo-screen-preview.png` shows some sample screens.
 
-The app opens on a choice of **ES** or **EN**, and runs the elevator in that
-language on both the phone and the Pixoo:
+The app opens on a choice of **ES** or **EN** (Spanish starts by itself after 6
+seconds), and runs the elevator in that language on both the phone and the Pixoo.
+A third button, **Reloj · Clock**, puts the Pixoo back on its clock instead, and
+stops the countdown so the elevator doesn't start over it.
 
 - Spanish, bottom to top: PB (planta baja), EP (entrepiso), 1P to 9P, AZ (azotea).
-- English: G (ground floor), M (mezzanine), 1 to 9, R (roof).
+- English, with American numbering where the ground floor is 1: 1, M
+  (mezzanine, not counted), 2 to 10, R (roof). So 1P in Spanish is 2 in
+  English, and 9P is 10.
   `mock-ui/pixoo-screen-preview-en.png` shows English and Spanish screens.
 
-Names in both languages and the button layout are in `remote/src/floors.ts`. The elevator logic is in
-`elevator.ts`, the Pixoo picture in `frame.ts`.
+## Where things are
 
-The phone sends pictures straight to the Pixoo over Wi-Fi, so your computer
-doesn't need to be on. The Pixoo's IP is set in `remote/vite.config.ts` and
-built into the app: rebuild after changing it.
+- `src/floors.ts`: floor names in both languages, and the button layout.
+- `src/elevator.ts`: the elevator logic and timings.
+- `src/frame.ts` and `src/font.ts`: the 64x64 Pixoo picture.
+- `src/pixoo.ts`: sending pictures and commands to the Pixoo.
+- `src/divoom.ts`: finding the Pixoo with Divoom's lookup service.
+- `src/sound.ts`: the hum, ding-dong and footsteps.
+- `android/`: the Android project Capacitor generated.
+
+## How it finds and talks to the Pixoo
+
+The Pixoo accepts JSON commands at `http://<Pixoo IP>/post`, with no password.
+Command reference: https://doc.divoom-gz.com/web/#/12?page_id=219
+
+On the phone, the app sends pictures straight to the Pixoo over Wi-Fi, so your
+computer doesn't need to be on. Each time the app starts, it asks Divoom's
+lookup service where the Pixoo is (and asks again if the Pixoo stops answering),
+so it follows the Pixoo if the router gives it a new address. If the lookup
+fails, for example with no internet, it uses the backup address set in
+`vite.config.ts`, which is built into the app.
+
+In a desktop browser, the page can't post to the Pixoo directly, so it posts to
+`/api/post` and the Vite dev server forwards that to the Pixoo. The dev server
+looks the Pixoo up once when it starts.
 
 It uses Capacitor 7, which runs on Node 20. Capacitor 9 needs Node 24.
 
-### Try it in a browser
+## Try it in a browser
 
 ```
-cd remote
 npm install
 npm run dev
 ```
@@ -62,15 +65,15 @@ npm run dev
 The browser version shows a copy of the Pixoo screen above the buttons, and
 also drives the real Pixoo through the dev server.
 
-### Put it on the phone
+## Put it on the phone
 
 You need [Android Studio](https://developer.android.com/studio) once. It brings
 the Android SDK and Java. The phone needs Android 6 or newer.
 
 1. On the phone, turn on Developer options (tap *Build number* 7 times in
    *Settings → About phone*), then turn on *USB debugging*. Plug it in by USB.
-2. `cd remote`, then `npm run android`. This builds the web app, copies it into
-   `remote/android/`, and opens that project in Android Studio.
+2. `npm run android`. This builds the web app, copies it into `android/`, and
+   opens that project in Android Studio.
 3. In Android Studio, pick the phone at the top and press the green ▶ Run button.
 
 After changing the React code, run `npm run android` again (or
