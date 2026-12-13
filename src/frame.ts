@@ -95,12 +95,12 @@ export const renderFrame = (view: ElevatorView, floors: Floor[]) => {
   // The floor code, big, like a real elevator's red numbers.
   const code = floors[here].code;
   const codeX = Math.round(RIGHT_CENTER - textWidth(LARGE, code, 2) / 2);
-  text(LARGE, code, codeX, 28, COLORS.bigCode, 2);
+  text(LARGE, code, codeX, 25, COLORS.bigCode, 2);
 
   // At a floor, the doors slide open and closed where the arrow goes,
   // then stay on screen closed for a while.
   if (view.showDoors) {
-    const DOOR = { left: 29, right: 52, top: 45, bottom: 62 };
+    const DOOR = { left: 29, right: 52, top: 42, bottom: 62 };
     for (let x = DOOR.left; x <= DOOR.right; x++) set(x, DOOR.top, COLORS.doorFrame);
     for (let y = DOOR.top; y <= DOOR.bottom; y++) {
       set(DOOR.left, y, COLORS.doorFrame);
