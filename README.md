@@ -24,7 +24,8 @@ Command reference: https://doc.divoom-gz.com/web/#/12?page_id=219
 `remote/` is the elevator itself, as an Android app for an old phone mounted
 under the Pixoo. It's built from the cardboard mockup in `mock-ui/`:
 
-- **On the phone:** the red floor buttons. A pressed floor lights up until the
+- **On the phone:** the red floor buttons. The screen stays on while the app is
+  open. A pressed floor lights up until the
   elevator gets there, and the phone plays a ding-dong when it arrives.
 - **On the Pixoo:** the floor column with the car sliding up and down it, the
   floor spelled out in a box at the top right ("7 PISO", "PLANTA BAJA"...), the
