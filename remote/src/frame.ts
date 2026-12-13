@@ -3,7 +3,7 @@
 // spelled-out floor in a box at the top right, and the floor code big below it.
 
 import type { ElevatorView } from "./elevator";
-import { FLOORS } from "./floors";
+import type { Floor } from "./floors";
 import { LARGE, SMALL, eachTextPixel, textWidth } from "./font";
 
 export const SIZE = 64;
@@ -32,14 +32,17 @@ const COLUMN_TOP = 2;
 const ROW = 5;
 const SLOT_X = 13;
 
+// Every language has the same number of floors.
+const FLOOR_COUNT = 12;
+
 const rowTop = (position: number) =>
-  Math.round(COLUMN_TOP + (FLOORS.length - 1 - position) * ROW);
+  Math.round(COLUMN_TOP + (FLOOR_COUNT - 1 - position) * ROW);
 
 // The box at the top right.
 const BOX = { left: 18, right: 63, top: 1, bottom: 22 };
 const RIGHT_CENTER = (BOX.left + BOX.right + 1) / 2;
 
-export const renderFrame = (view: ElevatorView) => {
+export const renderFrame = (view: ElevatorView, floors: Floor[]) => {
   const pixels = new Uint8Array(SIZE * SIZE * 3);
   const set = (x: number, y: number, [r, g, b]: RGB) => {
     if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return;
@@ -54,10 +57,12 @@ export const renderFrame = (view: ElevatorView) => {
   const here = Math.round(view.position);
 
   // Floor column: labels, a little arrow pointing at the slot, and the slot.
-  FLOORS.forEach((floor, i) => {
+  floors.forEach((floor, i) => {
     const top = rowTop(i);
     const color = i === here ? COLORS.labelHere : i % 2 ? COLORS.labelAlt : COLORS.label;
-    text(SMALL, floor.code, 1, top, color);
+    // Centered in the label column, so 1-letter English codes line up too.
+    const x = 1 + Math.floor((7 - textWidth(SMALL, floor.code)) / 2);
+    text(SMALL, floor.code, x, top, color);
     set(9, top + 2, color);
     set(10, top + 2, color);
   });
@@ -78,7 +83,7 @@ export const renderFrame = (view: ElevatorView) => {
     set(BOX.left, y, COLORS.box);
     set(BOX.right, y, COLORS.box);
   }
-  const lines = FLOORS[here].lines;
+  const lines = floors[here].lines;
   const blockHeight = lines.length * LARGE.height + (lines.length - 1) * 2;
   let lineTop = Math.round((BOX.top + BOX.bottom + 1 - blockHeight) / 2);
   for (const line of lines) {
@@ -88,12 +93,13 @@ export const renderFrame = (view: ElevatorView) => {
   }
 
   // The floor code, big, like a real elevator's red numbers.
-  const code = FLOORS[here].code;
+  const code = floors[here].code;
   const codeX = Math.round(RIGHT_CENTER - textWidth(LARGE, code, 2) / 2);
   text(LARGE, code, codeX, 28, COLORS.bigCode, 2);
 
-  // At a floor, the doors slide open and closed where the arrow goes.
-  if (view.phase === "doors") {
+  // At a floor, the doors slide open and closed where the arrow goes,
+  // then stay on screen closed for a while.
+  if (view.showDoors) {
     const DOOR = { left: 29, right: 52, top: 45, bottom: 62 };
     for (let x = DOOR.left; x <= DOOR.right; x++) set(x, DOOR.top, COLORS.doorFrame);
     for (let y = DOOR.top; y <= DOOR.bottom; y++) {

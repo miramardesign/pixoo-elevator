@@ -6,6 +6,8 @@ export const SECONDS_PER_FLOOR = 1.5;
 export const DOOR_SECONDS = 3;
 // Of the time at a floor, this long is spent opening and this long closing.
 export const DOOR_SLIDE_SECONDS = 0.7;
+// After closing, the doors stay on screen this long, unless the car leaves.
+export const DOOR_LINGER_SECONDS = 5;
 
 export type Phase = "idle" | "moving" | "doors";
 
@@ -15,6 +17,7 @@ export type ElevatorView = {
   phase: Phase;
   requests: number[]; // lit buttons, as floor indexes
   doorOpen: number; // 0 closed to 1 fully open
+  showDoors: boolean; // at a floor, or just left it closed
 };
 
 export class Elevator {
@@ -24,6 +27,7 @@ export class Elevator {
   private requests = new Set<number>();
   private next = 0;
   private doorTimer = 0;
+  private lingerTimer = 0;
 
   private onArrive: (floor: number) => void;
 
@@ -42,10 +46,12 @@ export class Elevator {
 
   // Advances the elevator by dt seconds.
   tick(dt: number) {
+    if (this.phase === "idle") this.lingerTimer = Math.max(0, this.lingerTimer - dt);
     if (this.phase === "doors") {
       this.doorTimer -= dt;
       if (this.doorTimer > 0) return;
       this.phase = "idle";
+      this.lingerTimer = DOOR_LINGER_SECONDS;
     }
     if (this.phase === "idle" && !this.start()) return;
 
@@ -73,6 +79,7 @@ export class Elevator {
       phase: this.phase,
       requests: [...this.requests].sort((a, b) => a - b),
       doorOpen: this.phase === "doors" ? this.doorOpenAmount() : 0,
+      showDoors: this.phase === "doors" || (this.phase === "idle" && this.lingerTimer > 0),
     };
   }
 

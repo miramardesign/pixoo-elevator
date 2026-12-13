@@ -24,17 +24,25 @@ Command reference: https://doc.divoom-gz.com/web/#/12?page_id=219
 `remote/` is the elevator itself, as an Android app for an old phone mounted
 under the Pixoo. It's built from the cardboard mockup in `mock-ui/`:
 
-- **On the phone:** the red floor buttons. The screen stays on while the app is
+- **On the phone:** the red floor buttons. The app is fullscreen and the screen
+  stays on while it is
   open. A pressed floor lights up until the
-  elevator gets there, and the phone plays a ding-dong when it arrives.
+  elevator gets there. The phone hums softly while the car moves and plays a
+  ding-dong when it arrives (sounds are in `remote/src/sound.ts`).
 - **On the Pixoo:** the floor column with the car sliding up and down it, the
   floor spelled out in a box at the top right ("7 PISO", "PLANTA BAJA"...), the
   floor code in big red letters, an up/down arrow while it moves, and doors
   that slide open and closed when it arrives.
   `mock-ui/pixoo-screen-preview.png` shows some sample screens.
 
-Floors, bottom to top: PB (planta baja), EP (entrepiso), 1P to 9P, AZ (azotea).
-Names and button layout are in `remote/src/floors.ts`. The elevator logic is in
+The app opens on a choice of **ES** or **EN**, and runs the elevator in that
+language on both the phone and the Pixoo:
+
+- Spanish, bottom to top: PB (planta baja), EP (entrepiso), 1P to 9P, AZ (azotea).
+- English: G (ground floor), M (mezzanine), 1 to 9, R (roof).
+  `mock-ui/pixoo-screen-preview-en.png` shows English and Spanish screens.
+
+Names in both languages and the button layout are in `remote/src/floors.ts`. The elevator logic is in
 `elevator.ts`, the Pixoo picture in `frame.ts`.
 
 The phone sends pictures straight to the Pixoo over Wi-Fi, so your computer

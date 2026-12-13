@@ -1,27 +1,61 @@
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ding } from "./ding";
 import { Elevator, type ElevatorView } from "./elevator";
-import { BUTTON_ROWS, floorIndex } from "./floors";
+import { BUTTON_ROWS, FLOORS, GROUND_FLOOR, type Lang } from "./floors";
 import { SIZE, renderFrame } from "./frame";
 import { PixooScreen } from "./pixoo";
+import { ding, footsteps, startMotor, stopMotor, unlockAudio } from "./sound";
 
-const START_FLOOR = floorIndex("PB");
 const TICK_MS = 50;
+// The tap that picks a language can land on the floor button that appears
+// under the finger, so the panel ignores taps this soon after it shows up.
+const IGNORE_TAPS_MS = 500;
 
 // On the phone the Pixoo is the screen. In a desktop browser, show a copy
 // of its picture too, to try things without looking up at the Pixoo.
 const SHOW_PREVIEW = !Capacitor.isNativePlatform();
 
+// The app opens on the language choice, then runs the elevator in it.
 export default function App() {
+  const [lang, setLang] = useState<Lang | null>(null);
+  return lang ? <ElevatorPanel lang={lang} /> : <LanguagePicker onPick={setLang} />;
+}
+
+function LanguagePicker({ onPick }: { onPick: (lang: Lang) => void }) {
+  const pick = (lang: Lang) => {
+    unlockAudio(); // a tap is what lets the phone play sounds later
+    onPick(lang);
+  };
+  return (
+    <main>
+      <div className="languages">
+        <button onClick={() => pick("es")}>
+          ES<small>Español</small>
+        </button>
+        <button onClick={() => pick("en")}>
+          EN<small>English</small>
+        </button>
+      </div>
+    </main>
+  );
+}
+
+function ElevatorPanel({ lang }: { lang: Lang }) {
+  const floors = FLOORS[lang];
+
   const elevator = useRef<Elevator>(null);
-  elevator.current ??= new Elevator(START_FLOOR, ding);
+  // On arrival: ding-dong, then footsteps once the doors are open.
+  elevator.current ??= new Elevator(GROUND_FLOOR, () => {
+    ding();
+    footsteps();
+  });
 
   const [view, setView] = useState<ElevatorView>(() => elevator.current!.view());
   const [pixooError, setPixooError] = useState<string | null>(null);
   const screen = useRef<PixooScreen>(null);
   screen.current ??= new PixooScreen(setPixooError);
   const preview = useRef<HTMLCanvasElement>(null);
+  const shownAt = useRef(performance.now());
 
   // Run the elevator.
   useEffect(() => {
@@ -35,8 +69,15 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  // Hum while the car is moving.
+  const moving = view.phase === "moving";
+  useEffect(() => {
+    if (moving) startMotor();
+    else stopMotor();
+  }, [moving]);
+
   // Redraw the Pixoo whenever its picture changes.
-  const frame = renderFrame(view);
+  const frame = renderFrame(view, floors);
   const frameKey = frame.join(",");
   useEffect(() => {
     screen.current!.show(frame);
@@ -52,8 +93,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameKey]);
 
-  const press = (code: string) => {
-    elevator.current!.press(floorIndex(code));
+  const press = (floor: number) => {
+    if (performance.now() - shownAt.current < IGNORE_TAPS_MS) return;
+    unlockAudio();
+    elevator.current!.press(floor);
     setView(elevator.current!.view());
   };
 
@@ -62,14 +105,14 @@ export default function App() {
       {SHOW_PREVIEW && <canvas ref={preview} width={SIZE} height={SIZE} className="preview" />}
 
       <div className="panel">
-        {BUTTON_ROWS.flat().map((code, i) =>
-          code ? (
+        {BUTTON_ROWS.flat().map((floor, i) =>
+          floor !== null ? (
             <button
-              key={code}
-              className={view.requests.includes(floorIndex(code)) ? "lit" : ""}
-              onPointerDown={() => press(code)}
+              key={floor}
+              className={view.requests.includes(floor) ? "lit" : ""}
+              onPointerDown={() => press(floor)}
             >
-              {code}
+              {floors[floor].code}
             </button>
           ) : (
             <span key={`gap-${i}`} />
