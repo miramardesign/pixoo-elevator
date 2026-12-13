@@ -3,7 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { Elevator, type ElevatorView } from "./elevator";
 import { BUTTON_ROWS, FLOORS, GROUND_FLOOR, type Lang } from "./floors";
 import { SIZE, renderFrame } from "./frame";
-import { PixooScreen, showClock } from "./pixoo";
+import { PixooScreen, getPixooIp, savePixooIp, showClock, startupLookup, testPixooAt } from "./pixoo";
 import { ding, footsteps, startMotor, stopMotor, unlockAudio } from "./sound";
 
 const TICK_MS = 50;
@@ -19,12 +19,117 @@ const DEFAULT_AFTER_MS = 6000;
 const SHOW_PREVIEW = !Capacitor.isNativePlatform();
 
 // The app opens on the language choice, then runs the elevator in it.
+// If it can't find the Pixoo by itself, it asks for its address first.
 export default function App() {
   const [lang, setLang] = useState<Lang | null>(null);
-  return lang ? <ElevatorPanel lang={lang} /> : <LanguagePicker onPick={setLang} />;
+  const [pixoo, setPixoo] = useState<"looking" | "found" | "ask">("looking");
+  const [changing, setChanging] = useState(false);
+
+  useEffect(() => {
+    void startupLookup.then((ip) => setPixoo(ip ? "found" : "ask"));
+  }, []);
+
+  if (pixoo === "ask" || changing) {
+    return (
+      <PixooSetup
+        onDone={() => {
+          setPixoo("found");
+          setChanging(false);
+        }}
+        onCancel={changing && getPixooIp() ? () => setChanging(false) : undefined}
+      />
+    );
+  }
+  return lang ? (
+    <ElevatorPanel lang={lang} />
+  ) : (
+    <LanguagePicker onPick={setLang} onChangePixoo={() => setChanging(true)} />
+  );
 }
 
-function LanguagePicker({ onPick }: { onPick: (lang: Lang) => void }) {
+// Asks for the Pixoo's address, with directions for finding it, and checks
+// there's a Pixoo answering there before saving it.
+function PixooSetup({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
+  const [ip, setIp] = useState(getPixooIp() ?? "");
+  const [status, setStatus] = useState<"idle" | "testing" | string>("idle");
+  const failed = !["idle", "testing"].includes(status);
+
+  const save = async (skipTest = false) => {
+    const address = ip.trim();
+    if (!skipTest) {
+      setStatus("testing");
+      try {
+        await testPixooAt(address);
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : String(error));
+        return;
+      }
+    }
+    savePixooIp(address);
+    onDone();
+  };
+
+  return (
+    <main>
+      <form
+        className="setup"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <h1>Where's the Pixoo?</h1>
+        <p>
+          The app couldn't find the Pixoo by itself. Type in its address on your
+          Wi-Fi. It looks like <b>192.168.1.23</b>.
+        </p>
+        <ol>
+          <li>Open the <b>Divoom</b> app on a phone.</li>
+          <li>Tap your Pixoo, then its <b>settings</b> (⚙).</li>
+          <li>Look for the device information or Wi-Fi section, which shows the <b>IP address</b>.</li>
+        </ol>
+        <p className="muted">
+          Can't find it there? Your Wi-Fi router's list of connected devices
+          shows it too: look for "Pixoo".
+        </p>
+        <input
+          value={ip}
+          onChange={(e) => {
+            setIp(e.target.value);
+            setStatus("idle");
+          }}
+          inputMode="decimal"
+          placeholder="192.168.1.23"
+          autoFocus
+        />
+        <button type="submit" disabled={status === "testing" || !ip.trim()}>
+          {status === "testing" ? "Checking…" : "Save"}
+        </button>
+        {failed && (
+          <>
+            <p className="error">{status}</p>
+            <button type="button" className="secondary" onClick={() => void save(true)}>
+              Use it anyway
+            </button>
+          </>
+        )}
+        {onCancel && (
+          <button type="button" className="secondary" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </form>
+    </main>
+  );
+}
+
+function LanguagePicker({
+  onPick,
+  onChangePixoo,
+}: {
+  onPick: (lang: Lang) => void;
+  onChangePixoo: () => void;
+}) {
   const pick = (lang: Lang) => {
     unlockAudio(); // a tap is what lets the phone play sounds later
     onPick(lang);
@@ -75,6 +180,9 @@ function LanguagePicker({ onPick }: { onPick: (lang: Lang) => void }) {
       {clock === "sending" && <p className="muted">…</p>}
       {clock === "shown" && <p className="muted">🕒 ✓</p>}
       {!["off", "sending", "shown"].includes(clock) && <p className="error">{clock}</p>}
+      <button className="pixoo-address" onClick={onChangePixoo}>
+        Pixoo: {getPixooIp() ?? "looking…"} · change
+      </button>
     </main>
   );
 }

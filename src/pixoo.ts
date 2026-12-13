@@ -1,93 +1,111 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
-import { DIVOOM_LOOKUP_URL, pickPixooIp } from "./divoom";
+import { DIVOOM_LOOKUP_URL, isHomeNetworkIp, pickPixooIp } from "./divoom";
 import { SIZE } from "./frame";
 
 const TIMEOUT_MS = 5000;
+const NATIVE = Capacitor.isNativePlatform();
 
-// The Pixoo's address. It starts as the one built into the app (set in
-// vite.config.ts) and is replaced by what Divoom's lookup finds.
-let pixooIp = __PIXOO_IP__;
+type Reply = { status: number; data: unknown };
+
+// Posts JSON. On the phone it goes out directly (natively, so the browser's
+// rules about other sites don't apply). In a desktop browser it goes through
+// the dev server, which forwards it (see vite.config.ts).
+const post = async (target: "lookup" | { ip: string }, body: unknown): Promise<Reply> => {
+  let reply: Reply;
+  if (NATIVE) {
+    const response = await CapacitorHttp.post({
+      url: target === "lookup" ? DIVOOM_LOOKUP_URL : `http://${target.ip}/post`,
+      headers: { "Content-Type": "application/json" },
+      data: body,
+      connectTimeout: TIMEOUT_MS,
+      readTimeout: TIMEOUT_MS,
+    });
+    reply = { status: response.status, data: response.data };
+  } else {
+    const response = await fetch(target === "lookup" ? "/api/divoom-lookup" : `/api/pixoo/${target.ip}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS + 1000),
+    });
+    reply = { status: response.status, data: await response.text() };
+  }
+  if (typeof reply.data === "string") reply.data = JSON.parse(reply.data || "null");
+  return reply;
+};
+
+// The Pixoo's address: found by Divoom's lookup, or typed in on the setup
+// screen. It's remembered on the phone, never written into the app itself.
+const SAVED_KEY = "pixoo-ip";
+let pixooIp: string | null = localStorage.getItem(SAVED_KEY);
+
+export const getPixooIp = () => pixooIp;
+
+export const savePixooIp = (ip: string) => {
+  pixooIp = ip;
+  localStorage.setItem(SAVED_KEY, ip);
+};
 
 // Look the Pixoo up again after a failed send, but not more often than this.
 const RELOOKUP_MS = 30_000;
 let lastLookup = 0;
-let lookup: Promise<void> | null = null;
+let lookup: Promise<string | null> | null = null;
 
-// On the phone, asks Divoom's lookup service where the Pixoo is. If that
-// fails (no internet, Divoom down), keeps the address it already has.
-// In a desktop browser the dev server does the lookup when it starts, so
-// there's nothing to do here.
-const findPixoo = () => {
-  if (!Capacitor.isNativePlatform()) return Promise.resolve();
+// Asks Divoom's lookup service where the Pixoo is, and remembers the answer.
+// If the lookup fails (no internet, Divoom down), keeps the remembered
+// address. Resolves to the address to use, or null if there's none at all.
+export const findPixoo = () => {
   lookup ??= (async () => {
     lastLookup = Date.now();
     try {
-      const response = await CapacitorHttp.post({
-        url: DIVOOM_LOOKUP_URL,
-        headers: { "Content-Type": "application/json" },
-        data: {},
-        connectTimeout: TIMEOUT_MS,
-        readTimeout: TIMEOUT_MS,
-      });
-      const answer = typeof response.data === "string" ? JSON.parse(response.data) : response.data;
-      const found = pickPixooIp(answer);
-      if (found) pixooIp = found;
+      const found = pickPixooIp((await post("lookup", {})).data);
+      if (found) savePixooIp(found);
       console.log(`Pixoo: ${found ? `Divoom's lookup found it at ${found}` : `not found by Divoom's lookup, using ${pixooIp}`}`);
     } catch (error) {
       console.warn(`Pixoo: Divoom's lookup failed (${error}), using ${pixooIp}`);
     } finally {
       lookup = null;
     }
+    return pixooIp;
   })();
   return lookup;
 };
 
-// Start looking as soon as the app opens.
-const firstLookup = findPixoo();
+// Started as soon as the app opens.
+export const startupLookup = findPixoo();
 
 type PixooCommand = { Command: string } & Record<string, unknown>;
 
-// Sends one command to the Pixoo. On the phone it goes straight there over
-// Wi-Fi (natively, so the browser's rules about other sites don't apply). In a
-// desktop browser it goes through the dev server's /api proxy instead.
+// Sends one command to the Pixoo, by default at the remembered address.
 // Command reference: https://doc.divoom-gz.com/web/#/12?page_id=219
-const sendToPixoo = async (payload: PixooCommand) => {
-  let status: number;
-  let data: unknown;
+const sendToPixoo = async (payload: PixooCommand, ip = pixooIp) => {
+  if (!ip) throw new Error("The Pixoo's address isn't set yet.");
+  let reply: Reply;
   try {
-    if (Capacitor.isNativePlatform()) {
-      const response = await CapacitorHttp.post({
-        url: `http://${pixooIp}/post`,
-        headers: { "Content-Type": "application/json" },
-        data: payload,
-        connectTimeout: TIMEOUT_MS,
-        readTimeout: TIMEOUT_MS,
-      });
-      status = response.status;
-      data = response.data;
-    } else {
-      const response = await fetch("/api/post", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      status = response.status;
-      data = await response.text();
-    }
+    reply = await post({ ip }, payload);
   } catch {
-    throw new Error(`Can't reach the Pixoo at ${pixooIp}. Is it on, and on the same Wi-Fi?`);
+    throw new Error(`Can't reach the Pixoo at ${ip}. Is it on, and on the same Wi-Fi?`);
   }
-
-  if (status !== 200) {
-    throw new Error(`Can't reach the Pixoo at ${pixooIp} (error ${status}).`);
+  if (reply.status !== 200) {
+    throw new Error(`Can't reach the Pixoo at ${ip} (error ${reply.status}).`);
   }
   // The Pixoo answers {"error_code": 0} when a command works.
-  if (typeof data === "string") data = JSON.parse(data || "null");
-  const code = (data as { error_code?: unknown } | null)?.error_code;
+  const code = (reply.data as { error_code?: unknown } | null)?.error_code;
   if (typeof code === "number" && code !== 0) {
     throw new Error(`The Pixoo rejected "${payload.Command}" (error_code ${code}).`);
   }
+};
+
+// Checks there's a Pixoo answering at an address typed in on the setup screen.
+export const testPixooAt = async (ip: string) => {
+  if (!isHomeNetworkIp(ip)) throw new Error("That doesn't look like a home Wi-Fi address (like 192.168.1.23).");
+  await sendToPixoo({ Command: "Channel/GetIndex" }, ip);
+};
+
+// Puts the Pixoo back on its normal clock face.
+export const showClock = async () => {
+  await startupLookup;
+  await sendToPixoo({ Command: "Channel/SetIndex", SelectIndex: 0 });
 };
 
 const toBase64 = (bytes: Uint8Array) => {
@@ -103,12 +121,6 @@ const RESET_EVERY = 32;
 
 // Shows pictures on the Pixoo, one at a time. If pictures arrive faster than
 // the Pixoo takes them, only the newest waiting one is sent.
-// Puts the Pixoo back on its normal clock face.
-export const showClock = async () => {
-  await firstLookup;
-  await sendToPixoo({ Command: "Channel/SetIndex", SelectIndex: 0 });
-};
-
 export class PixooScreen {
   private waiting: Uint8Array | null = null;
   private busy = false;
@@ -127,7 +139,7 @@ export class PixooScreen {
 
   private async drain() {
     this.busy = true;
-    await firstLookup;
+    await startupLookup;
     while (this.waiting) {
       const pixels = this.waiting;
       this.waiting = null;

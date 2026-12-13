@@ -138,3 +138,67 @@ main {
   color: #999;
   text-align: center;
 }
+
+/* The setup screen that asks for the Pixoo's address. */
+.setup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  width: min(100%, 26rem);
+  font-size: 1.1rem;
+  line-height: 1.45;
+}
+
+.setup h1 {
+  margin: 0;
+}
+
+.setup p,
+.setup ol {
+  margin: 0;
+}
+
+.setup .muted {
+  text-align: left;
+}
+
+.setup input {
+  font: inherit;
+  font-size: 1.6rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  border: 2px solid #555;
+  background: #1a1a1a;
+  color: inherit;
+}
+
+.setup button {
+  font: inherit;
+  padding: 0.8rem;
+  border-radius: 10px;
+  border: 2px solid #e8414f;
+  background: #e8414f;
+  color: #fff;
+  font-weight: 700;
+}
+
+.setup button:disabled {
+  opacity: 0.5;
+}
+
+.setup button.secondary {
+  background: none;
+  border-color: #555;
+  color: #ddd;
+  font-weight: 400;
+}
+
+/* The small "Pixoo: address · change" line under the language choice. */
+.pixoo-address {
+  font: inherit;
+  font-size: 0.95rem;
+  background: none;
+  border: none;
+  color: #777;
+  text-decoration: underline;
+}

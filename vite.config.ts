@@ -1,58 +1,48 @@
-import { defineConfig } from "vite";
+import type { IncomingMessage } from "node:http";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { DIVOOM_LOOKUP_URL, pickPixooIp } from "./src/divoom";
+import { DIVOOM_LOOKUP_URL, isHomeNetworkIp } from "./src/divoom";
 
-// The Divoom Pixoo's address on your Wi-Fi, used if Divoom's lookup can't find
-// it. It's built into the phone app as the backup address. The phone app also
-// does its own lookup every time it starts, so it follows address changes.
-// You can find the IP in the Divoom app.
-const FALLBACK_PIXOO_IP = "192.168.100.49";
-
-// For the dev server's /api proxy: asks Divoom's lookup once at startup.
-const findPixooIp = async () => {
-  try {
-    const response = await fetch(DIVOOM_LOOKUP_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-      signal: AbortSignal.timeout(5000),
-    });
-    const found = pickPixooIp(await response.json());
-    if (found) {
-      console.log(`Pixoo: Divoom's lookup found it at ${found}`);
-      return found;
-    }
-    console.warn(`Pixoo: Divoom's lookup found no Pixoo, using ${FALLBACK_PIXOO_IP}`);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    console.warn(`Pixoo: Divoom's lookup failed (${reason}), using ${FALLBACK_PIXOO_IP}`);
-  }
-  return FALLBACK_PIXOO_IP;
+const readBody = async (req: IncomingMessage) => {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString();
 };
 
-// https://vite.dev/config/
-export default defineConfig(async ({ command }) => {
-  // The phone app gets the fixed backup address; only the dev server looks up.
-  const proxyIp = command === "serve" ? await findPixooIp() : FALLBACK_PIXOO_IP;
+// In a desktop browser, the page can't post to the Pixoo or to Divoom's lookup
+// itself, so the dev server forwards those two kinds of request:
+//   POST /api/pixoo/<ip>      -> http://<ip>/post (home-network addresses only)
+//   POST /api/divoom-lookup   -> Divoom's lookup service
+// (The phone app posts to both directly.)
+const forwardForBrowser = (): Plugin => ({
+  name: "forward-for-browser",
+  configureServer(server) {
+    server.middlewares.use(async (req, res, next) => {
+      const pixooIp = req.url?.match(/^\/api\/pixoo\/([\d.]+)$/)?.[1];
+      const isLookup = req.url === "/api/divoom-lookup";
+      if (req.method !== "POST" || !(isLookup || isHomeNetworkIp(pixooIp))) return next();
+      try {
+        const response = await fetch(isLookup ? DIVOOM_LOOKUP_URL : `http://${pixooIp}/post`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: await readBody(req),
+          signal: AbortSignal.timeout(5000),
+        });
+        res.statusCode = response.status;
+        res.setHeader("Content-Type", "application/json");
+        res.end(await response.text());
+      } catch (error) {
+        res.statusCode = 502;
+        res.end(JSON.stringify({ error: String(error) }));
+      }
+    });
+  },
+});
 
-  return {
-    plugins: [react()],
-    // Relative asset paths, so the built files load inside the Android app.
-    base: "./",
-    define: {
-      __PIXOO_IP__: JSON.stringify(FALLBACK_PIXOO_IP),
-    },
-    server: {
-      host: true,
-      proxy: {
-        // In a desktop browser, /api/post is forwarded to http://<Pixoo>/post.
-        // (The phone app posts to the Pixoo directly.)
-        "/api": {
-          target: `http://${proxyIp}`,
-          changeOrigin: true,
-          rewrite: (path: string) => path.replace(/^\/api/, ""),
-        },
-      },
-    },
-  };
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react(), forwardForBrowser()],
+  // Relative asset paths, so the built files load inside the Android app.
+  base: "./",
+  server: { host: true },
 });

@@ -42,16 +42,20 @@ stops the countdown so the elevator doesn't start over it.
 The Pixoo accepts JSON commands at `http://<Pixoo IP>/post`, with no password.
 Command reference: https://doc.divoom-gz.com/web/#/12?page_id=219
 
-On the phone, the app sends pictures straight to the Pixoo over Wi-Fi, so your
-computer doesn't need to be on. Each time the app starts, it asks Divoom's
-lookup service where the Pixoo is (and asks again if the Pixoo stops answering),
-so it follows the Pixoo if the router gives it a new address. If the lookup
-fails, for example with no internet, it uses the backup address set in
-`vite.config.ts`, which is built into the app.
+No Pixoo address is written into the code. Each time the app starts, it asks
+Divoom's lookup service where the Pixoo is (and asks again if the Pixoo stops
+answering), so it follows the Pixoo if the router gives it a new address. The
+last address found is remembered on the device. If the lookup fails and there's
+no remembered address, the app asks for it, with directions for finding it. The
+"Pixoo: ... · change" line under the language choice opens the same screen.
 
-In a desktop browser, the page can't post to the Pixoo directly, so it posts to
-`/api/post` and the Vite dev server forwards that to the Pixoo. The dev server
-looks the Pixoo up once when it starts.
+On the phone, the app sends pictures straight to the Pixoo over Wi-Fi, so your
+computer doesn't need to be on.
+
+In a desktop browser, the page can't post to the Pixoo or to Divoom itself, so
+the Vite dev server forwards those requests (`/api/pixoo/<ip>` and
+`/api/divoom-lookup`, see `vite.config.ts`). It only forwards to home-network
+addresses like 192.168.x.x.
 
 It uses Capacitor 7, which runs on Node 20. Capacitor 9 needs Node 24.
 
