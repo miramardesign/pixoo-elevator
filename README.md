@@ -47,8 +47,20 @@ No Pixoo address is written into the code. Each time the app starts, it asks
 Divoom's lookup service where the Pixoo is (and asks again if the Pixoo stops
 answering), so it follows the Pixoo if the router gives it a new address. The
 last address found is remembered on the device. If the lookup fails and there's
-no remembered address, the app asks for it, with directions for finding it. The
-"Pixoo: ... · change" line under the language choice opens the same screen.
+no remembered address, the app asks for it, with directions for finding it.
+**Change the Pixoo's address** on the settings page opens the same screen.
+
+## Settings
+
+Hold **⚙ Hold for settings · Ajustes** at the bottom of the screen for 2
+seconds (a quick tap does nothing, so small fingers don't open it). The
+settings page has:
+
+- **Language:** switch between Spanish and English. The elevator keeps running
+  underneath, so the car stays where it is.
+- **Pixoo:** its current address, and a button to change it.
+- **Phone** (phone app only): **Exit to the phone's home screen** and **Change
+  the home app**.
 
 On the phone, the app sends pictures straight to the Pixoo over Wi-Fi, so your
 computer doesn't need to be on.
@@ -90,13 +102,13 @@ On the phone mounted under the Pixoo, you can make the elevator the home
 screen, so the phone starts in it after booting and the Home button comes
 back to it.
 
-- **To turn it on:** hold **Change home app** at the bottom of the elevator
-  screen for 2 seconds (or go to *Settings → Apps → Default apps → Home app*),
-  and pick **Elevator Remote**.
-- **To get out:** hold **Exit to phone** for 2 seconds. That opens the phone's
-  normal home screen. Pressing Home goes back to the elevator.
-- **To turn it off:** hold **Change home app** and pick the phone's normal home
-  screen (for example *One UI Home* on Samsung).
+- **To turn it on:** in the app's settings, tap **Change the home app** (or go
+  to *Settings → Apps → Default apps → Home app* on the phone), and pick
+  **Elevator Remote**.
+- **To get out:** in the app's settings, tap **Exit to the phone's home
+  screen**. Pressing Home goes back to the elevator.
+- **To turn it off:** tap **Change the home app** and pick the phone's normal
+  home screen (for example *One UI Home* on Samsung).
 
-Both buttons must be held, so a quick tap doesn't leave the elevator. The
-native side is `android/app/src/main/java/com/pixooelevator/remote/HomeScreenPlugin.java`.
+The settings button must be held, so a quick tap doesn't leave the elevator.
+The native side is `android/app/src/main/java/com/pixooelevator/remote/HomeScreenPlugin.java`.

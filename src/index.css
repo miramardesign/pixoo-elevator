@@ -26,9 +26,22 @@ main {
   gap: 1.5rem;
 }
 
+/* Browser only: the Pixoo copy sits to the left of the buttons, and moves
+   above them when the window is too narrow for both. */
+.display-and-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  width: 100%;
+}
+
+/* 10x the Pixoo's 64 pixels, so every LED is the same size on screen
+   (it shrinks to fit narrower windows). */
 .preview {
-  width: 256px;
-  height: 256px;
+  width: min(640px, 100%);
+  aspect-ratio: 1;
   image-rendering: pixelated;
   border: 1px solid #333;
 }
@@ -193,18 +206,24 @@ main {
   font-weight: 400;
 }
 
-/* The small "Pixoo: address · change" line under the language choice. */
-.pixoo-address {
-  font: inherit;
-  font-size: 0.95rem;
-  background: none;
-  border: none;
-  color: #777;
-  text-decoration: underline;
+/* The settings page reuses the setup screen's look. */
+.settings h2 {
+  margin: 0.8rem 0 0;
+  font-size: 1.1rem;
+  color: #aaa;
 }
 
-/* The way out, along the bottom of the screen. The buttons must be held. */
-.exit-bar {
+.settings .row {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.settings .row button {
+  flex: 1;
+}
+
+/* The settings button, along the bottom of the screen. It must be held. */
+.settings-bar {
   position: fixed;
   left: 0;
   right: 0;
@@ -218,7 +237,7 @@ main {
   color: #666;
 }
 
-.exit-bar .hold {
+.settings-bar .hold {
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -232,7 +251,7 @@ main {
   -webkit-touch-callout: none;
 }
 
-.exit-bar .hold .fill {
+.settings-bar .hold .fill {
   position: absolute;
   inset: 0;
   background: #444;
@@ -243,10 +262,10 @@ main {
   z-index: -1;
 }
 
-.exit-bar .hold.holding .fill {
+.settings-bar .hold.holding .fill {
   transform: scaleX(1);
 }
 
-.exit-bar .hold.holding {
+.settings-bar .hold.holding {
   color: #fff;
 }

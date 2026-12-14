@@ -17,8 +17,9 @@ const DEFAULT_AFTER_MS = 6000;
 // With no button presses for this long (and the elevator standing still),
 // the Pixoo goes back to its clock. The next press brings the elevator back.
 const IDLE_TO_CLOCK_MS = 20 * 60 * 1000;
-// The exit buttons have to be held this long, so a quick tap doesn't leave.
-const HOLD_TO_EXIT_MS = 2000;
+// The settings button has to be held this long, so a quick tap from a small
+// finger doesn't open it.
+const HOLD_FOR_SETTINGS_MS = 2000;
 // While asking for the Pixoo's address, keep trying Divoom's lookup this often.
 const SETUP_RETRY_MS = 10_000;
 
@@ -28,31 +29,49 @@ const SHOW_PREVIEW = !Capacitor.isNativePlatform();
 
 // The app opens on the language choice, then runs the elevator in it.
 // If it can't find the Pixoo by itself, it asks for its address first.
+// Settings (and the address screen opened from it) cover the elevator
+// without stopping it, so changing the language keeps the car where it is.
 export default function App() {
   const [lang, setLang] = useState<Lang | null>(null);
   const [pixoo, setPixoo] = useState<"looking" | "found" | "ask">("looking");
-  const [changing, setChanging] = useState(false);
+  const [overlay, setOverlay] = useState<"settings" | "address" | null>(null);
 
   useEffect(() => {
     void startupLookup.then((ip) => setPixoo(ip ? "found" : "ask"));
   }, []);
 
-  if (pixoo === "ask" || changing) {
-    return (
-      <PixooSetup
-        onDone={() => {
-          setPixoo("found");
-          setChanging(false);
-        }}
-        onCancel={changing && getPixooIp() ? () => setChanging(false) : undefined}
-        keepLooking={pixoo === "ask"}
-      />
-    );
+  if (pixoo === "ask") {
+    return <PixooSetup onDone={() => setPixoo("found")} keepLooking />;
   }
-  return lang ? (
-    <ElevatorPanel lang={lang} />
-  ) : (
-    <LanguagePicker onPick={setLang} onChangePixoo={() => setChanging(true)} />
+  const openSettings = () => setOverlay("settings");
+  return (
+    <>
+      {lang ? (
+        <div hidden={overlay !== null}>
+          <ElevatorPanel lang={lang} onSettings={openSettings} />
+        </div>
+      ) : (
+        overlay === null && <LanguagePicker onPick={setLang} onSettings={openSettings} />
+      )}
+      {overlay === "settings" && (
+        <Settings
+          lang={lang}
+          onLang={(picked) => {
+            setLang(picked);
+            setOverlay(null);
+          }}
+          onChangePixoo={() => setOverlay("address")}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay === "address" && (
+        <PixooSetup
+          onDone={() => setOverlay("settings")}
+          onCancel={() => setOverlay("settings")}
+          keepLooking={false}
+        />
+      )}
+    </>
   );
 }
 
@@ -68,6 +87,7 @@ function PixooSetup({
   keepLooking: boolean;
 }) {
   const [ip, setIp] = useState(getPixooIp() ?? "");
+  const changing = !keepLooking;
   const [status, setStatus] = useState<"idle" | "testing" | string>("idle");
   const failed = !["idle", "testing"].includes(status);
 
@@ -115,8 +135,8 @@ function PixooSetup({
       >
         <h1>Where's the Pixoo?</h1>
         <p>
-          The app couldn't find the Pixoo by itself. Type in its address on your
-          Wi-Fi. It looks like <b>192.168.1.23</b>.
+          {changing ? "Type in" : "The app couldn't find the Pixoo by itself. Type in"} its
+          address on your Wi-Fi. It looks like <b>192.168.1.23</b>.
         </p>
         <ol>
           <li>Open the <b>Divoom</b> app on a phone.</li>
@@ -168,7 +188,7 @@ function HoldButton({ label, onHeld }: { label: string; onHeld: () => void }) {
     timer.current = setTimeout(() => {
       setHolding(false);
       onHeld();
-    }, HOLD_TO_EXIT_MS);
+    }, HOLD_FOR_SETTINGS_MS);
   };
   const stop = () => {
     setHolding(false);
@@ -183,30 +203,91 @@ function HoldButton({ label, onHeld }: { label: string; onHeld: () => void }) {
       onPointerCancel={stop}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <span className="fill" style={{ transitionDuration: holding ? `${HOLD_TO_EXIT_MS}ms` : "0ms" }} />
+      <span className="fill" style={{ transitionDuration: holding ? `${HOLD_FOR_SETTINGS_MS}ms` : "0ms" }} />
       {label}
     </button>
   );
 }
 
-// The way out of the elevator when it's the phone's home screen.
-function ExitBar() {
-  if (!CAN_EXIT) return null;
+// Along the bottom of the screen: hold for the settings.
+function SettingsBar({ onSettings }: { onSettings: () => void }) {
   return (
-    <footer className="exit-bar">
-      <span>Hold to:</span>
-      <HoldButton label="Exit to phone" onHeld={() => void HomeScreen.exitToPhone()} />
-      <HoldButton label="Change home app" onHeld={() => void HomeScreen.openHomeSettings()} />
+    <footer className="settings-bar">
+      <HoldButton label="⚙ Hold for settings · Ajustes" onHeld={onSettings} />
     </footer>
+  );
+}
+
+// For grown-ups: language, the Pixoo's address, and (on the phone) the way
+// out of the elevator when it's the home screen.
+function Settings({
+  lang,
+  onLang,
+  onChangePixoo,
+  onClose,
+}: {
+  lang: Lang | null;
+  onLang: (lang: Lang) => void;
+  onChangePixoo: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <main>
+      <div className="setup settings">
+        <h1>⚙ Settings · Ajustes</h1>
+
+        <h2>Language · Idioma</h2>
+        <div className="row">
+          {(["es", "en"] as const).map((option) => (
+            <button
+              key={option}
+              className={option === lang ? "" : "secondary"}
+              onClick={() => {
+                unlockAudio();
+                onLang(option);
+              }}
+            >
+              {option === "es" ? "ES · Español" : "EN · English"}
+            </button>
+          ))}
+        </div>
+
+        <h2>Pixoo</h2>
+        <p>
+          Address: <b>{getPixooIp() ?? "not found yet"}</b>
+        </p>
+        <button className="secondary" onClick={onChangePixoo}>
+          Change the Pixoo's address
+        </button>
+
+        {CAN_EXIT && (
+          <>
+            <h2>Phone</h2>
+            <button className="secondary" onClick={() => void HomeScreen.exitToPhone()}>
+              Exit to the phone's home screen
+            </button>
+            <button className="secondary" onClick={() => void HomeScreen.openHomeSettings()}>
+              Change the home app
+            </button>
+            <p className="muted">
+              To make the elevator start when the phone turns on, pick
+              "Elevator Remote" as the home app.
+            </p>
+          </>
+        )}
+
+        <button onClick={onClose}>{lang ? "Back to the elevator" : "Back"}</button>
+      </div>
+    </main>
   );
 }
 
 function LanguagePicker({
   onPick,
-  onChangePixoo,
+  onSettings,
 }: {
   onPick: (lang: Lang) => void;
-  onChangePixoo: () => void;
+  onSettings: () => void;
 }) {
   const pick = (lang: Lang) => {
     unlockAudio(); // a tap is what lets the phone play sounds later
@@ -258,15 +339,12 @@ function LanguagePicker({
       {clock === "sending" && <p className="muted">…</p>}
       {clock === "shown" && <p className="muted">🕒 ✓</p>}
       {!["off", "sending", "shown"].includes(clock) && <p className="error">{clock}</p>}
-      <button className="pixoo-address" onClick={onChangePixoo}>
-        Pixoo: {getPixooIp() ?? "looking…"} · change
-      </button>
-      <ExitBar />
+      <SettingsBar onSettings={onSettings} />
     </main>
   );
 }
 
-function ElevatorPanel({ lang }: { lang: Lang }) {
+function ElevatorPanel({ lang, onSettings }: { lang: Lang; onSettings: () => void }) {
   const floors = FLOORS[lang];
 
   const elevator = useRef<Elevator>(null);
@@ -354,26 +432,28 @@ function ElevatorPanel({ lang }: { lang: Lang }) {
 
   return (
     <main>
-      {SHOW_PREVIEW && <canvas ref={preview} width={SIZE} height={SIZE} className="preview" />}
+      <div className="display-and-panel">
+        {SHOW_PREVIEW && <canvas ref={preview} width={SIZE} height={SIZE} className="preview" />}
 
-      <div className="panel">
-        {BUTTON_ROWS.flat().map((floor, i) =>
-          floor !== null ? (
-            <button
-              key={floor}
-              className={view.requests.includes(floor) ? "lit" : ""}
-              onPointerDown={() => press(floor)}
-            >
-              {floors[floor].code}
-            </button>
-          ) : (
-            <span key={`gap-${i}`} />
-          )
-        )}
+        <div className="panel">
+          {BUTTON_ROWS.flat().map((floor, i) =>
+            floor !== null ? (
+              <button
+                key={floor}
+                className={view.requests.includes(floor) ? "lit" : ""}
+                onPointerDown={() => press(floor)}
+              >
+                {floors[floor].code}
+              </button>
+            ) : (
+              <span key={`gap-${i}`} />
+            )
+          )}
+        </div>
       </div>
 
       {pixooError && <p className="error">{pixooError}</p>}
-      <ExitBar />
+      <SettingsBar onSettings={onSettings} />
     </main>
   );
 }
